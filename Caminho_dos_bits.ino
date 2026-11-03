@@ -33,11 +33,11 @@ extern uint16_t hueToRGB565(int hue);
 #define JOY_VRX 33  // ADC apropriado para leitura analógica
 #define JOY_VRY 32  // ADC apropriado para leitura analógica
 #define JOY_SW  21  // Input digital (mantém-se com INPUT_PULLUP)
-#define JOY_COOLDOWN_MS 300 // Tempo de supressão de transientes (300ms engole o snap-back)
-#define JOY_SETTLE_TIME 300 // ms contínuos no centro para considerar a mola parada
-#define JOY_CENTER_ZONE 150
-
-#define JOY_DEADZONE 700
+// Sensibilidade: valores menores detectam movimentos mais curtos.
+#define JOY_DEADZONE 350       // Distância do centro para ativar uma direção
+#define JOY_CENTER_ZONE 180    // Distância do centro para liberar a direção (histerese)
+#define JOY_SETTLE_TIME 60     // Tempo estável no centro antes de rearmar (ms)
+#define JOY_READING_INTERVAL 150 // Intervalo mínimo entre mudanças de tela (ms)
 
 // ── Dimensões máximas ─────────────────────────────────────────────────────────
 
@@ -125,6 +125,8 @@ int joy_center_x = 2048, joy_center_y = 2048;
 unsigned long last_sw_press = 0;
 unsigned long x_center_time = 0;
 unsigned long y_center_time = 0;
+bool x_returning = false;
+bool y_returning = false;
 bool prev_sw = HIGH;
 bool axis_x_active = false;
 bool axis_y_active = false;
@@ -196,7 +198,7 @@ bool prev_toggle = HIGH;
 
 // ── Leitura de Analógicos ─────────────────────────────────────────────────────
 
-#define FILTER_SIZE 5
+#define FILTER_SIZE 3
 int x_buffer[FILTER_SIZE];
 int x_idx = 0;
 
@@ -682,40 +684,39 @@ void handle_joystick(unsigned long now) {
     }
     prev_sw = curr_sw;
 
-    // ── 2. Cálculo dos Limites Histeréticos (Eixos Contínuos) ───────────
-    bool x_in_deadzone = (x_val > joy_center_x - JOY_DEADZONE && x_val < joy_center_x + JOY_DEADZONE);
-    bool y_in_deadzone = (y_val > joy_center_y - JOY_DEADZONE && y_val < joy_center_y + JOY_DEADZONE);
+    // ── 2. Histerese e destravamento ao retornar ao centro ─────────────
+    // O limiar de retorno é MENOR que o limiar de acionamento.
+    // Enquanto a haste estiver fora da zona central estreita, não libera
+    // uma direção já acionada (impede repetição com a haste segurada).
+    bool x_centered = (abs(x_val - joy_center_x) <= JOY_CENTER_ZONE);
+    bool y_centered = (abs(y_val - joy_center_y) <= JOY_CENTER_ZONE);
 
-    // EIXO X: Só destrava a trava lógica se a mola repousar estática no centro por JOY_SETTLE_TIME
-    if (x_in_deadzone) {
-        if (now - x_center_time > JOY_SETTLE_TIME) {
-            axis_x_active = false; 
+    if (x_centered) {
+        if (!x_returning) {
+            x_returning = true;
+            x_center_time = now;
+        }
+        if (now - x_center_time >= JOY_SETTLE_TIME) {
+            axis_x_active = false;
         }
     } else {
-        // Se a haste saiu do centro (seja pelo seu dedo ou pelo overshoot da mola), reseta o cronômetro
-        x_center_time = now; 
+        x_returning = false;
     }
 
-    // EIXO Y: Mesma lógica de filtro passa-baixa mecânico
-    if (y_in_deadzone) {
-        if (now - y_center_time > JOY_SETTLE_TIME) {
+    if (y_centered) {
+        if (!y_returning) {
+            y_returning = true;
+            y_center_time = now;
+        }
+        if (now - y_center_time >= JOY_SETTLE_TIME) {
             axis_y_active = false;
         }
     } else {
-        y_center_time = now;
+        y_returning = false;
     }
 
-    // bool x_in_center = (abs(x_val - joy_center_x) <= JOY_CENTER_ZONE);
-    // if (x_in_center) {
-    //     if (now - x_center_time > JOY_SETTLE_TIME) {
-    //         axis_x_active = false;
-    //     }
-    // } else {
-    //     x_center_time = now;
-    // }
-
     // ── 3. ESTADO: MODO LEITURA (Varredura de Cenas via Eixo X) ─────────
-    if (game_mode == MODE_READING && !axis_x_active && (now - last_reading_action > 400)) {
+    if (game_mode == MODE_READING && !axis_x_active && (now - last_reading_action >= JOY_READING_INTERVAL)) {
         if (x_val > joy_center_x + JOY_DEADZONE) {
             reading_next();
             axis_x_active = true;
@@ -772,6 +773,21 @@ void calibrate_joystick() {
     }
     joy_center_x = sumX / 200;
     joy_center_y = sumY / 200;
+
+    // Começa o filtro com as leituras calibradas, evitando zeros artificiais
+    // nas primeiras amostras após ligar o ESP32.
+    for (int i = 0; i < FILTER_SIZE; i++) {
+        x_buffer[i] = joy_center_x;
+        y_buffer[i] = joy_center_y;
+    }
+    x_idx = 0;
+    y_idx = 0;
+
+    // Desarma qualquer movimento registrado durante a inicialização.
+    axis_x_active = false;
+    axis_y_active = false;
+    x_returning = false;
+    y_returning = false;
 }
 
 void atualizar_rgb() {

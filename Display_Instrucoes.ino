@@ -1,7 +1,11 @@
+// Estado visual demonstrativo do botao CLIQUE nas instrucoes.
+// Nome preservado para compatibilidade com Caminho_dos_Bits.ino.
 bool estado_joystick_painel = false;
 
 void alterar_cor_joystick() {
     estado_joystick_painel = !estado_joystick_painel;
+    Serial.printf("[TELA] Botao CLIQUE: indicador=%s\n",
+                  estado_joystick_painel ? "LIGADO" : "DESLIGADO");
 }
 
 // Converte um índice de 0 a PERIMETER-1 em coordenadas (x, y) na borda
@@ -146,229 +150,94 @@ void bem_vindo() {
 }
 
 // ── 2. INSTRUÇÕES: EIXO X (Avançar/Voltar) ──────────────────────────────────
+// ── 2. INSTRUCOES: BOTOES ESQUERDA / DIREITA ───────────────────────────────
 void instrucoes_eixo_x() {
-    // 1. Renderiza o background estocástico dinâmico (Camada de Fundo)
     display->clearScreen();
     drawMatrixBackground();
+    uint16_t branco = display->color565(255, 255, 255);
+    uint16_t azul = display->color565(0, 100, 240);
+    uint16_t verde = display->color565(0, 210, 70);
 
-    uint16_t branco   = display->color565(255, 255, 255);
-    uint16_t vermelho = display->color565(220, 0, 0);
-
-    // ── BORDA FIXA DISCRETA (opcional, para destacar o percurso) ──
-    // display->drawRect(0, 0, PANEL_WIDTH, PANEL_HEIGHT, display->color565(20, 20, 20));
-
-    // ── Constantes da Fonte TomThumb ──────────────────────────────────────────
-    const int ADVANCE_X = 4;
-    const int CHAR_H = 6;
-    const int BASELINE_OFFSET = 5;
-
-    // ── Máscaras de Oclusão das Setas (Z-Buffer via Software) ─────────────────
-    display->fillRect(13, 3, 15, 9, 0x0000); // Máscara Seta Esquerda
-    display->fillRect(36, 3, 15, 9, 0x0000); // Máscara Seta Direita
-
-    // 2. Renderização vetorial da Seta Esquerda (Branca e mais fina, Y=7)
-    display->fillTriangle(14, 7, 18, 4, 18, 10, branco); // Ponta
-    display->fillRect(19, 6, 8, 3, branco);              // Corpo
-
-    // 3. Renderização vetorial da Seta Direita (Branca e mais fina, Y=7)
-    display->fillTriangle(50, 7, 46, 4, 46, 10, branco); // Ponta
-    display->fillRect(38, 6, 8, 3, branco);              // Corpo
-
-    // ── Textos com Máscara e Correção de Baseline (Subiram para Y=14) ─────────
     display->setFont(&TomThumb);
     display->setTextSize(1);
     display->setTextWrap(false);
     display->setTextColor(branco);
+    display->fillRect(4, 2, 56, 8, 0);
+    display->setCursor(8, 8);
+    display->print("NAVEGACAO");
 
-    int y_box_txt = 14; 
-
-    // Texto "VOLTAR"
-    int x_voltar = 3;
-    display->fillRect(x_voltar - 1, y_box_txt - 1, (6 * ADVANCE_X) + 2, CHAR_H + 2, 0x0000);
-    display->setCursor(x_voltar, y_box_txt + BASELINE_OFFSET);
+    // Dois botoes fisicos que substituem o eixo horizontal do joystick.
+    display->fillRoundRect(8, 12, 18, 11, 2, azul);
+    display->fillRoundRect(38, 12, 18, 11, 2, verde);
+    display->setTextColor(branco);
+    display->setCursor(13, 19);
+    display->print("<");
+    display->setCursor(44, 19);
+    display->print(">");
+    display->fillRect(1, 24, 62, 8, 0);
+    display->setCursor(4, 30);
     display->print("VOLTAR");
-
-    // Texto "SEGUIR"
-    int x_seguir = 37;
-    display->fillRect(x_seguir - 1, y_box_txt - 1, (6 * ADVANCE_X) + 2, CHAR_H + 2, 0x0000);
-    display->setCursor(x_seguir, y_box_txt + BASELINE_OFFSET);
+    display->setCursor(39, 30);
     display->print("SEGUIR");
-
-    display->setFont(NULL); // Restaura fonte padrão
-
-    // ── Animação do Joystick (Eixo X) ─────────────────────────────────────────
-    // O oscilador harmônico (seno) gera um offset suave de -6 a +6 pixels
-    int offset = (int)(sin(millis() * 0.005) * 6.0);
-    
-    int joy_x = 32;       // Centro geométrico
-    int joy_base_y = 30;  // Base inferior
-    int knob_y = 25;      // Altura do "pino" do joystick
-
-    // Máscara de oclusão para toda a área de varredura da animação
-    display->fillRect(20, 22, 24, 10, 0x0000);
-
-    // Desenho físico do controle
-    display->drawLine(joy_x - 5, joy_base_y, joy_x + 5, joy_base_y, branco); // Base
-    display->drawLine(joy_x, joy_base_y, joy_x + offset, knob_y, branco);    // Haste inclinada
-    display->fillCircle(joy_x + offset, knob_y, 2, vermelho);                // Knob (Vermelho)
+    display->setFont(NULL);
 }
 
 // ── 3. INSTRUÇÕES: EIXO Y (Selecionar Entrada) ──────────────────────────────
+// ── 3. INSTRUCOES: BOTOES CIMA / BAIXO ────────────────────────────────────
 void instrucoes_eixo_y() {
-    // 1. Renderiza o background estocástico dinâmico (Camada de Fundo)
     display->clearScreen();
     drawMatrixBackground();
-
     uint16_t branco = display->color565(255, 255, 255);
+    uint16_t azul = display->color565(0, 100, 240);
 
-    // ── BORDA FIXA DISCRETA ──
-    display->drawRect(0, 0, PANEL_WIDTH, PANEL_HEIGHT, display->color565(20, 20, 20));
-
-    // ── Constantes da Fonte TomThumb ──────────────────────────────────────────
-    const int ADVANCE_X = 4;
-    const int CHAR_H = 6;
-    const int BASELINE_OFFSET = 5;
-
-    // ── Máscaras de Oclusão das Setas (Z-Buffer via Software) ─────────────────
-    display->fillRect(23, 1, 7, 8, 0x0000); // Máscara Seta Cima
-    display->fillRect(34, 1, 7, 8, 0x0000); // Máscara Seta Baixo
-
-    // 2. Renderização vetorial da Seta Cima (Branca e fina)
-    display->fillTriangle(26, 2, 24, 5, 28, 5, branco); // Ponta
-    display->fillRect(25, 5, 3, 3, branco);             // Corpo
-
-    // 3. Renderização vetorial da Seta Baixo (Branca e fina)
-    display->fillTriangle(37, 8, 35, 5, 39, 5, branco); // Ponta
-    display->fillRect(36, 2, 3, 3, branco);             // Corpo
-
-    // ── Textos com Máscara e Correção de Baseline ─────────────────────────────
     display->setFont(&TomThumb);
     display->setTextSize(1);
     display->setTextWrap(false);
+    display->fillRect(3, 1, 58, 9, 0);
     display->setTextColor(branco);
-
-    // Texto "ESCOLHER" (8 caracteres -> 32px largura)
-    int x_linha1 = (PANEL_WIDTH - 8 * ADVANCE_X) / 2;
-    int y_linha1 = 11;
-    display->fillRect(x_linha1 - 1, y_linha1 - 1, (8 * ADVANCE_X) + 2, CHAR_H + 2, 0x0000);
-    display->setCursor(x_linha1, y_linha1 + BASELINE_OFFSET);
+    display->setCursor(12, 7);
     display->print("ESCOLHER");
-
-    // Texto "ENTRADAS" (8 caracteres -> 32px largura)
-    int x_linha2 = (PANEL_WIDTH - 8 * ADVANCE_X) / 2;
-    int y_linha2 = 18;
-    display->fillRect(x_linha2 - 1, y_linha2 - 1, (8 * ADVANCE_X) + 2, CHAR_H + 2, 0x0000);
-    display->setCursor(x_linha2, y_linha2 + BASELINE_OFFSET);
+    display->fillRect(3, 10, 58, 9, 0);
+    display->setCursor(12, 16);
     display->print("ENTRADAS");
 
-    display->setFont(NULL); // Restaura ponteiro de fonte
-
-    // ── Animação na Fita de LED Física (Efeito Varredura / Knight Rider) ──────
-    // Utiliza NUMERO_LEDS definido globalmente (6)
-    const int num_leds = NUMERO_LEDS; 
-    
-    // Período de transição sincronizado aproximadamente com o RAINBOW_INTERVAL (80ms)
-    // para evitar "stuttering" (engasgos visuais) decorrentes de aliasing temporal.
-    const int period_ms = 80; 
-    
-    // Cálculo da onda triangular para efeito ping-pong
-    int step = (millis() / period_ms) % ((num_leds - 1) * 2);
-    int active_led = (step < num_leds) ? step : ((num_leds - 1) * 2) - step;
-
-    // fita_LED.clear();
-    // for (int i = 0; i < num_leds; i++) {
-    //     if (i == active_led) {
-    //         // LED ativo em potência máxima branca
-    //         fita_LED.setPixelColor(i, fita_LED.Color(255, 255, 255));
-    //     } else {
-    //         // LEDs inativos mantidos desligados
-    //         fita_LED.setPixelColor(i, fita_LED.Color(0, 0, 0));
-    //     }
-    // }
-    
-    // // Despacha o buffer de memória para o silício da fita WS2812B
-    // fita_LED.show(); 
+    // Desenho dos botoes CIMA e BAIXO.
+    display->fillRoundRect(15, 20, 14, 11, 2, azul);
+    display->fillRoundRect(35, 20, 14, 11, 2, azul);
+    display->setTextColor(branco);
+    display->setCursor(19, 28);
+    display->print("^");
+    display->setCursor(39, 28);
+    display->print("v");
+    display->setFont(NULL);
 }
 
 // ── 4. INSTRUÇÕES: BOTÃO SW (Clicar/Pressionar) ─────────────────────────────
+// ── 4. INSTRUCOES: BOTAO CLIQUE ───────────────────────────────────────────
 void instrucoes_botao_sw() {
-    // 1. Renderiza o background estocástico dinâmico (Camada de Fundo)
     display->clearScreen();
     drawMatrixBackground();
-
-    uint16_t branco   = display->color565(255, 255, 255);
+    uint16_t branco = display->color565(255, 255, 255);
+    uint16_t verde = display->color565(0, 220, 0);
     uint16_t vermelho = display->color565(220, 0, 0);
-    uint16_t verde    = display->color565(0, 220, 0);
-    uint16_t cinza    = display->color565(100, 100, 100);
+    uint16_t cor = estado_joystick_painel ? verde : vermelho;
 
-    // ── BORDA FIXA DISCRETA ──
-    display->drawRect(0, 0, PANEL_WIDTH, PANEL_HEIGHT, display->color565(20, 20, 20));
-
-    // ── Hardware In-The-Loop: Fita de LEDs Física ─────────────────────────────
-    // Responde instantaneamente ao estado real do hardware (acionado via interrupção/polling)
-    // fita_LED.clear();
-    // for (int i = 0; i < NUMERO_LEDS; i++) {
-    //     if (estado_joystick_painel) {
-    //         fita_LED.setPixelColor(i, fita_LED.Color(0, 220, 0)); // LIGADO (Verde)
-    //     } else {
-    //         fita_LED.setPixelColor(i, fita_LED.Color(220, 0, 0)); // DESLIGADO (Vermelho)
-    //     }
-    // }
-    // fita_LED.show();
-
-    // ── Animação Autônoma Temporizada (IHM Virtual) ───────────────────────────
-    int ciclo = millis() % 800;
-    bool press_anim = (ciclo > 600); 
-
-    // ── Máscara de Oclusão do Mecanismo (Z-Buffer via Software) ───────────────
-    display->fillRect(20, 2, 24, 18, 0x0000);
-
-    // ── Desenho Físico (Vista Lateral) ────────────────────────────────────────
-    int base_y = 18;
-    int cx = 32;
-    int knob_y = press_anim ? 15 : 11; 
-    uint16_t cor_knob = press_anim ? verde : vermelho;
-
-    // Chassi estático
-    display->drawLine(cx - 6, base_y, cx + 6, base_y, branco); 
-    // Haste dinâmica
-    display->fillRect(cx - 1, knob_y, 3, base_y - knob_y, cinza); 
-    // Knob esférico
-    display->fillCircle(cx, knob_y, 3, cor_knob); 
-
-    // Efeitos contextuais baseados no estado da onda (Animação visual)
-    if (!press_anim) {
-        // Seta instrucional apontando para baixo (Sugere a ação)
-        display->fillTriangle(cx - 2, 4, cx + 2, 4, cx, 7, branco);
-        display->drawLine(cx, 2, cx, 4, branco);
-    } else {
-        // Dissipação de energia cinética lateral (O impacto do "clique")
-        display->drawLine(cx - 8, knob_y, cx - 5, knob_y, verde);
-        display->drawLine(cx + 5, knob_y, cx + 8, knob_y, verde);
-    }
-
-    // ── Textos com Máscara e Correção de Baseline ────────────────────────────
     display->setFont(&TomThumb);
     display->setTextSize(1);
     display->setTextWrap(false);
     display->setTextColor(branco);
+    display->fillRect(4, 1, 56, 8, 0);
+    display->setCursor(12, 7);
+    display->print("BOTAO CLIQUE");
 
-    const int ADVANCE_X = 4;
-    const int CHAR_H = 6;
-    const int BASELINE_OFFSET = 5;
-
-    // Redução da carga cognitiva: verbo imperativo direto
-    const char* acao = "PRESSIONE"; 
-    int len_acao = strlen(acao);
-    
-    int x_txt = (PANEL_WIDTH - len_acao * ADVANCE_X) / 2;
-    int y_txt = 23;
-
-    display->fillRect(x_txt - 1, y_txt - 1, (len_acao * ADVANCE_X) + 2, CHAR_H + 2, 0x0000);
-    display->setCursor(x_txt, y_txt + BASELINE_OFFSET);
-    display->print(acao);
-
-    display->setFont(NULL); // Restaura fonte padrão
+    // Exibe um botao digital e o estado visual alternado a cada clique.
+    display->fillRect(16, 10, 32, 14, 0);
+    display->fillRoundRect(24, 11, 16, 12, 3, cor);
+    display->drawRoundRect(23, 10, 18, 14, 3, branco);
+    display->fillRect(7, 25, 50, 7, 0);
+    display->setCursor(9, 30);
+    display->print(estado_joystick_painel ? "LIGADO" : "DESLIGADO");
+    display->setFont(NULL);
 }
 
 // ── 5. INSTRUÇÕES: LEGENDA DE CORES (Estados Lógicos) ───────────────────────

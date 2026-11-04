@@ -1,4 +1,4 @@
-#include <Adafruit_NeoPixel.h>
+ #include <Adafruit_NeoPixel.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_GrayOLED.h>
 #include <Adafruit_SPITFT.h>
@@ -25,19 +25,21 @@ extern uint16_t hueToRGB565(int hue);
 // Base: v3 (dois botões + serial em paralelo, vitória sem travar)
 //
 // Hardware:
-//   BTN_CYCLE  (GPIO 18) INPUT_PULLUP — cicla entradas / avança fase ao vencer
-//   BTN_TOGGLE (GPIO 19) INPUT_PULLUP — alterna valor da entrada selecionada
+//   Cinco botoes digitais: DIREITA, ESQUERDA, CIMA, BAIXO, CLIQUE
+//   Consulte a tabela de pinos abaixo. Todos os contatos vao ao GND.
 
-// ── Pinos ─────────────────────────────────────────────────────────────────────
-
-#define JOY_VRX 33  // ADC apropriado para leitura analógica
-#define JOY_VRY 32  // ADC apropriado para leitura analógica
-#define JOY_SW  21  // Input digital (mantém-se com INPUT_PULLUP)
-// Sensibilidade: valores menores detectam movimentos mais curtos.
-#define JOY_DEADZONE 350       // Distância do centro para ativar uma direção
-#define JOY_CENTER_ZONE 180    // Distância do centro para liberar a direção (histerese)
-#define JOY_SETTLE_TIME 60     // Tempo estável no centro antes de rearmar (ms)
-#define JOY_READING_INTERVAL 150 // Intervalo mínimo entre mudanças de tela (ms)
+// ── Cinco botoes digitais (todos acionam ao conectar ao GND) ────────────────
+// GPIO 32, 33 e 21: pull-up INTERNO.
+// GPIO 34 e 35: SOMENTE ENTRADA, sem pull-up interno; requerem resistor
+// EXTERNO de 10 kOhms entre o GPIO e o 3V3 (nao usar 5V).
+#define BTN_DIREITA  32
+#define BTN_ESQUERDA 33
+#define BTN_CIMA     34
+#define BTN_BAIXO    35
+#define BTN_CLIQUE   21
+#define BTN_DEBOUNCE_MS 35
+#define BTN_DEBUG_INTERVAL_MS 1000
+#define BTN_NUM_SCREENS 5  // Quantidade de telas do modo de instrucoes
 
 // ── Dimensões máximas ─────────────────────────────────────────────────────────
 
@@ -121,17 +123,19 @@ int      num_nos;      // total de nós da fase atual
 int      num_inputs;   // total de entradas da fase atual
 int      output_id;    // índice do nó de saída S
 
-int joy_center_x = 2048, joy_center_y = 2048;
-unsigned long last_sw_press = 0;
-unsigned long x_center_time = 0;
-unsigned long y_center_time = 0;
-bool x_returning = false;
-bool y_returning = false;
-bool prev_sw = HIGH;
-bool axis_x_active = false;
-bool axis_y_active = false;
-unsigned long last_joy_action = 0;
-static unsigned long last_reading_action = 0;
+// Cada botao executa uma acao por pressionamento (sem repeticao ao segurar).
+enum ButtonIndex : uint8_t { DIR = 0, ESQ, CIMA, BAIXO, CLIQUE, BTN_TOTAL };
+const uint8_t button_pins[BTN_TOTAL] = {
+    BTN_DIREITA, BTN_ESQUERDA, BTN_CIMA, BTN_BAIXO, BTN_CLIQUE
+};
+const char* const button_names[BTN_TOTAL] = {
+    "DIREITA", "ESQUERDA", "CIMA", "BAIXO", "CLIQUE"
+};
+bool button_stable[BTN_TOTAL] = {false};
+bool button_last_raw[BTN_TOTAL] = {false};
+unsigned long button_change_at[BTN_TOTAL] = {0};
+unsigned long last_button_debug = 0;
+
 static GameMode prev_game_mode = MODE_READING;
 const int NUM_PHASES = 13;
 static unsigned long result_timer_start = 0;
@@ -195,31 +199,6 @@ unsigned long last_cycle_press  = 0;
 unsigned long last_toggle_press = 0;
 bool prev_cycle  = HIGH;
 bool prev_toggle = HIGH;
-
-// ── Leitura de Analógicos ─────────────────────────────────────────────────────
-
-#define FILTER_SIZE 3
-int x_buffer[FILTER_SIZE];
-int x_idx = 0;
-
-int readFilteredX() {
-    x_buffer[x_idx] = analogRead(JOY_VRX);
-    x_idx = (x_idx + 1) % FILTER_SIZE;
-    long sum = 0;
-    for (int i = 0; i < FILTER_SIZE; i++) sum += x_buffer[i];
-    return sum / FILTER_SIZE;
-}
-
-int y_buffer[FILTER_SIZE];
-int y_idx = 0;
-
-int readFilteredY() {
-    y_buffer[y_idx] = analogRead(JOY_VRY);
-    y_idx = (y_idx + 1) % FILTER_SIZE;
-    long sum = 0;
-    for (int i = 0; i < FILTER_SIZE; i++) sum += y_buffer[i];
-    return sum / FILTER_SIZE;
-}
 
 // ── Helpers de construção do circuito ────────────────────────────────────────
 
@@ -663,131 +642,121 @@ void cycle_selected_input(int direction) {
     display_dirty = true;
 }
 
-// ── Leitura dos botões / Joystick ─────────────────────────────────────────────
-
-void handle_joystick(unsigned long now) {
-    int x_val = readFilteredX();
-    int y_val = readFilteredY();
-    bool curr_sw = digitalRead(JOY_SW);
-
-    // ── 1. Interrupção por Polling no Chaveamento do Eixo Z (SW) ─────────
-    if (prev_sw == HIGH && curr_sw == LOW) {
-        if (now - last_sw_press > 100) { // Filtro elétrico contra repique 
-            last_sw_press = now;
-            
-            if (game_mode == MODE_PLAYING) {
-                toggle_input(selected_input);
-            } else if (current_screen == 3 || current_screen == 4) {
-                alterar_cor_joystick();
-            }
-        }
+// ── Leitura e debounce dos cinco botoes ──────────────────────────────────────
+// INPUT_PULLUP ou pull-up externo: LOW = PRESSIONADO, HIGH = SOLTO.
+// Retorna true uma vez, quando o pressionamento fica estavel por 35 ms.
+bool button_pressed_event(uint8_t id, unsigned long now) {
+    bool raw_pressed = (digitalRead(button_pins[id]) == LOW);
+    if (raw_pressed != button_last_raw[id]) {
+        button_last_raw[id] = raw_pressed;
+        button_change_at[id] = now;
     }
-    prev_sw = curr_sw;
-
-    // ── 2. Histerese e destravamento ao retornar ao centro ─────────────
-    // O limiar de retorno é MENOR que o limiar de acionamento.
-    // Enquanto a haste estiver fora da zona central estreita, não libera
-    // uma direção já acionada (impede repetição com a haste segurada).
-    bool x_centered = (abs(x_val - joy_center_x) <= JOY_CENTER_ZONE);
-    bool y_centered = (abs(y_val - joy_center_y) <= JOY_CENTER_ZONE);
-
-    if (x_centered) {
-        if (!x_returning) {
-            x_returning = true;
-            x_center_time = now;
-        }
-        if (now - x_center_time >= JOY_SETTLE_TIME) {
-            axis_x_active = false;
-        }
-    } else {
-        x_returning = false;
+    if (raw_pressed != button_stable[id] &&
+        now - button_change_at[id] >= BTN_DEBOUNCE_MS) {
+        button_stable[id] = raw_pressed;
+        Serial.printf("[BOTAO] %s | GPIO=%u | %s | modo=%s | tela=%d/%d | fase=%d\n",
+            button_names[id], button_pins[id],
+            raw_pressed ? "PRESSIONADO" : "SOLTO",
+            game_mode == MODE_READING ? "INSTRUCOES" : "JOGO",
+            current_screen + 1, BTN_NUM_SCREENS, current_phase);
+        return raw_pressed;
     }
+    return false;
+}
 
-    if (y_centered) {
-        if (!y_returning) {
-            y_returning = true;
-            y_center_time = now;
-        }
-        if (now - y_center_time >= JOY_SETTLE_TIME) {
-            axis_y_active = false;
-        }
-    } else {
-        y_returning = false;
+void handle_buttons(unsigned long now) {
+    // Faz a leitura de TODOS os botoes, inclusive os ignorados neste modo.
+    // Cada evento relata se houve acao ou se foi ignorado.
+    bool event[BTN_TOTAL];
+    for (int i = 0; i < BTN_TOTAL; ++i)
+        event[i] = button_pressed_event((uint8_t)i, now);
+
+    // Estado periodico: ajuda a detectar fio solto, GPIO preso em LOW, etc.
+    if (now - last_button_debug >= BTN_DEBUG_INTERVAL_MS) {
+        last_button_debug = now;
+        Serial.printf("[ESTADO] modo=%s | tela=%d/%d | fase=%d/%d | D=%d E=%d C=%d B=%d SW=%d (1=pressionado)\n",
+            game_mode == MODE_READING ? "INSTRUCOES" : "JOGO",
+            current_screen + 1, BTN_NUM_SCREENS, current_phase, NUM_PHASES,
+            button_stable[DIR], button_stable[ESQ],
+            button_stable[CIMA], button_stable[BAIXO], button_stable[CLIQUE]);
     }
 
-    // ── 3. ESTADO: MODO LEITURA (Varredura de Cenas via Eixo X) ─────────
-    if (game_mode == MODE_READING && !axis_x_active && (now - last_reading_action >= JOY_READING_INTERVAL)) {
-        if (x_val > joy_center_x + JOY_DEADZONE) {
+    if (game_mode == MODE_READING) {
+        if (event[DIR]) {
+            int anterior = current_screen;
+            Serial.printf("[NAV] DIREITA | tela anterior=%d/%d\n", anterior + 1, BTN_NUM_SCREENS);
             reading_next();
-            axis_x_active = true;
-            last_reading_action = now;
-        } else if (x_val < joy_center_x - JOY_DEADZONE) {
+            Serial.printf("[NAV] RESULTADO | modo=%s | tela=%d/%d | fase=%d\n",
+                game_mode == MODE_READING ? "INSTRUCOES" : "JOGO",
+                current_screen + 1, BTN_NUM_SCREENS, current_phase);
+        } else if (event[ESQ]) {
+            int anterior = current_screen;
+            Serial.printf("[NAV] ESQUERDA | tela anterior=%d/%d\n", anterior + 1, BTN_NUM_SCREENS);
             reading_prev();
-            axis_x_active = true;
-            last_reading_action = now;
+            Serial.printf("[NAV] RESULTADO | tela=%d/%d (antes=%d/%d)\n",
+                current_screen + 1, BTN_NUM_SCREENS, anterior + 1, BTN_NUM_SCREENS);
         }
+        if (event[CLIQUE]) {
+            if (current_screen == 3 || current_screen == 4) {
+                alterar_cor_joystick();
+                Serial.printf("[SW] Acao OK: alternou estado visual | tela=%d/%d\n",
+                    current_screen + 1, BTN_NUM_SCREENS);
+            } else {
+                Serial.printf("[SW] Ignorado nesta tela: %d/%d\n", current_screen + 1, BTN_NUM_SCREENS);
+            }
+        }
+        if (event[CIMA] || event[BAIXO])
+            Serial.println("[NAV] CIMA/BAIXO ignorados nas instrucoes (navegacao = DIREITA/ESQUERDA)");
+        return;
     }
 
-    // ── 4. ESTADO: MODO JOGO (Operação das Portas Lógicas) ──────────────
-    if (game_mode == MODE_PLAYING) {
-        
-        // Trava de segurança da Cena Final
-        if (current_phase > NUM_PHASES) {
-            // Mover para a direita na tela final reinicia o jogo
-            if (!axis_x_active && x_val > joy_center_x + JOY_DEADZONE) { 
-                reiniciar_para_bem_vindo();
-                axis_x_active = true;
-            }
-            return; // Sai da função para bloquear as portas lógicas
+    if (current_phase > NUM_PHASES) {
+        if (event[DIR]) {
+            Serial.println("[FINAL] DIREITA: reiniciando o jogo");
+            reiniciar_para_bem_vindo();
         }
-
-        // Intertravamento (Mutual Exclusion)
-        if (!axis_x_active && !axis_y_active) {
-            
-            // Prioridade de varredura para o Eixo Y (Cima / Baixo)
-            if (y_val > joy_center_y + JOY_DEADZONE) {
-                cycle_selected_input(1);
-                axis_y_active = true;
-            } 
-            else if (y_val < joy_center_y - JOY_DEADZONE) {
-                cycle_selected_input(-1);
-                axis_y_active = true;
-            }
-            // Avaliação do Eixo X (DIREITA) para prosseguir/verificar
-            else if (x_val > joy_center_x + JOY_DEADZONE) { 
-                check_victory();
-                axis_x_active = true;
-            }
-        }
+        return;
     }
+
+    if (event[CLIQUE]) {
+        Serial.printf("[JOGO] CLIQUE: alternando entrada %d | fase=%d\n",
+            selected_input + 1, current_phase);
+        toggle_input(selected_input);
+    }
+    // Mantem a prioridade original de Y (cima/baixo) antes de X (direita).
+    if (event[BAIXO]) {
+        cycle_selected_input(1);
+        Serial.printf("[JOGO] BAIXO: entrada selecionada=%d/%d | fase=%d\n",
+            selected_input + 1, num_inputs, current_phase);
+    } else if (event[CIMA]) {
+        cycle_selected_input(-1);
+        Serial.printf("[JOGO] CIMA: entrada selecionada=%d/%d | fase=%d\n",
+            selected_input + 1, num_inputs, current_phase);
+    } else if (event[DIR]) {
+        Serial.printf("[JOGO] DIREITA: verificar resultado da fase %d\n", current_phase);
+        check_victory();
+    }
+    if (event[ESQ])
+        Serial.println("[JOGO] ESQUERDA: sem acao associada (como no controle original)");
 }
 
 // ── Setup e Loop ──────────────────────────────────────────────────────────────
 
-void calibrate_joystick() {
-    long sumX = 0, sumY = 0;
-    for (int i = 0; i < 200; i++) {
-        sumX += analogRead(JOY_VRX);
-        sumY += analogRead(JOY_VRY);
-        delay(5);
+void setup_buttons() {
+    pinMode(BTN_DIREITA, INPUT_PULLUP);
+    pinMode(BTN_ESQUERDA, INPUT_PULLUP);
+    pinMode(BTN_CLIQUE, INPUT_PULLUP);
+    // 34 e 35 NAO oferecem INPUT_PULLUP no ESP32 classico.
+    pinMode(BTN_CIMA, INPUT);
+    pinMode(BTN_BAIXO, INPUT);
+    for (int i = 0; i < BTN_TOTAL; i++) {
+        button_stable[i] = button_last_raw[i] = (digitalRead(button_pins[i]) == LOW);
+        button_change_at[i] = millis();
+        Serial.printf("[BOOT BOTAO] %-8s GPIO=%u | inicial=%s\n",
+            button_names[i], button_pins[i],
+            button_stable[i] ? "PRESSIONADO (verifique ligacao)" : "SOLTO");
     }
-    joy_center_x = sumX / 200;
-    joy_center_y = sumY / 200;
-
-    // Começa o filtro com as leituras calibradas, evitando zeros artificiais
-    // nas primeiras amostras após ligar o ESP32.
-    for (int i = 0; i < FILTER_SIZE; i++) {
-        x_buffer[i] = joy_center_x;
-        y_buffer[i] = joy_center_y;
-    }
-    x_idx = 0;
-    y_idx = 0;
-
-    // Desarma qualquer movimento registrado durante a inicialização.
-    axis_x_active = false;
-    axis_y_active = false;
-    x_returning = false;
-    y_returning = false;
+    Serial.println("[BOOT] Botoes ativos: 32/33/21 pull-up interno; 34/35 pull-up externo 10k ao 3V3; todos fecham no GND.");
 }
 
 void atualizar_rgb() {
@@ -850,9 +819,11 @@ void atualizar_fita_rainbow() {
 }
 
 void setup() {
+    Serial.begin(115200);
+    Serial.println("\n[BOOT] Iniciando Caminho dos Bits - debug cinco botoes");
     delay(500); // dá tempo do monitor serial conectar
 
-    pinMode(JOY_SW, INPUT_PULLUP);
+    setup_buttons();
     pinMode(RGB_R, OUTPUT);
     pinMode(RGB_G, OUTPUT);
     rgb_vermelho();
@@ -860,7 +831,6 @@ void setup() {
     fita_LED.begin();
     fita_LED.show();
 
-    calibrate_joystick();
 
     dfplayer_init();
 
@@ -874,6 +844,7 @@ void setup() {
     
     iniciarCoresFase();
     reading_show_current();
+    Serial.printf("[BOOT] Tela de instrucoes %d/%d pronta. Pressione DIREITA para avancar.\n", current_screen + 1, 5);
 }
 
 void reiniciar_para_bem_vindo() {
@@ -895,7 +866,7 @@ void loop() {
     unsigned long now = millis();
 
     if (!victory_pending && !defeat_pending) {
-        handle_joystick(now);
+        handle_buttons(now);
     }
 
     // ── Polling de reloop de áudio (substitui EQ/busy pin) ───────────────

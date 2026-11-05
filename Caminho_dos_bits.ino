@@ -22,13 +22,14 @@ extern uint16_t hueToRGB565(int hue);
 
 // logic_gate_game_v6.ino
 // 10 fases de portas lógicas — ESP32
-// Base: v3 (dois botões + serial em paralelo, vitória sem travar)
+// Versao: cinco botoes + audio via UART0 dedicada (GPIO 3 RX0 / GPIO 1 TX0)
 //
 // Hardware:
 //   Cinco botoes digitais: DIREITA, ESQUERDA, CIMA, BAIXO, CLIQUE
 //   Consulte a tabela de pinos abaixo. Todos os contatos vao ao GND.
 
 // ── Cinco botoes digitais (todos acionam ao conectar ao GND) ────────────────
+// UART0 reservada ao DFPlayer: sem Monitor Serial USB durante a execucao.
 // GPIO 32, 33 e 21: pull-up INTERNO.
 // GPIO 34 e 35: SOMENTE ENTRADA, sem pull-up interno; requerem resistor
 // EXTERNO de 10 kOhms entre o GPIO e o 3V3 (nao usar 5V).
@@ -36,9 +37,8 @@ extern uint16_t hueToRGB565(int hue);
 #define BTN_ESQUERDA 33
 #define BTN_CIMA     34
 #define BTN_BAIXO    35
-#define BTN_CLIQUE   21
+#define BTN_CLIQUE   0
 #define BTN_DEBOUNCE_MS 35
-#define BTN_DEBUG_INTERVAL_MS 1000
 #define BTN_NUM_SCREENS 5  // Quantidade de telas do modo de instrucoes
 
 // ── Dimensões máximas ─────────────────────────────────────────────────────────
@@ -93,10 +93,7 @@ void playGameMusic(GameTrack track, bool loop = false) {
     audio_looping  = loop;
     
     // Intertravamento físico: limpa o buffer do decodificador MP3
-    dfplayer_stop(); 
-    delay(30); // Tempo de assentamento (30ms) exigido pelo chip UART do módulo
-    
-    dfplayer_play(static_cast<uint8_t>(track));
+    dfplayer_play_track(static_cast<uint8_t>(track), loop);
 }
 
 void onGameStart() {
@@ -134,7 +131,6 @@ const char* const button_names[BTN_TOTAL] = {
 bool button_stable[BTN_TOTAL] = {false};
 bool button_last_raw[BTN_TOTAL] = {false};
 unsigned long button_change_at[BTN_TOTAL] = {0};
-unsigned long last_button_debug = 0;
 
 static GameMode prev_game_mode = MODE_READING;
 const int NUM_PHASES = 13;
@@ -654,90 +650,44 @@ bool button_pressed_event(uint8_t id, unsigned long now) {
     if (raw_pressed != button_stable[id] &&
         now - button_change_at[id] >= BTN_DEBOUNCE_MS) {
         button_stable[id] = raw_pressed;
-        Serial.printf("[BOTAO] %s | GPIO=%u | %s | modo=%s | tela=%d/%d | fase=%d\n",
-            button_names[id], button_pins[id],
-            raw_pressed ? "PRESSIONADO" : "SOLTO",
-            game_mode == MODE_READING ? "INSTRUCOES" : "JOGO",
-            current_screen + 1, BTN_NUM_SCREENS, current_phase);
         return raw_pressed;
     }
     return false;
 }
 
 void handle_buttons(unsigned long now) {
-    // Faz a leitura de TODOS os botoes, inclusive os ignorados neste modo.
-    // Cada evento relata se houve acao ou se foi ignorado.
     bool event[BTN_TOTAL];
-    for (int i = 0; i < BTN_TOTAL; ++i)
+    for (int i = 0; i < BTN_TOTAL; ++i) {
         event[i] = button_pressed_event((uint8_t)i, now);
-
-    // Estado periodico: ajuda a detectar fio solto, GPIO preso em LOW, etc.
-    if (now - last_button_debug >= BTN_DEBUG_INTERVAL_MS) {
-        last_button_debug = now;
-        Serial.printf("[ESTADO] modo=%s | tela=%d/%d | fase=%d/%d | D=%d E=%d C=%d B=%d SW=%d (1=pressionado)\n",
-            game_mode == MODE_READING ? "INSTRUCOES" : "JOGO",
-            current_screen + 1, BTN_NUM_SCREENS, current_phase, NUM_PHASES,
-            button_stable[DIR], button_stable[ESQ],
-            button_stable[CIMA], button_stable[BAIXO], button_stable[CLIQUE]);
     }
 
     if (game_mode == MODE_READING) {
         if (event[DIR]) {
-            int anterior = current_screen;
-            Serial.printf("[NAV] DIREITA | tela anterior=%d/%d\n", anterior + 1, BTN_NUM_SCREENS);
             reading_next();
-            Serial.printf("[NAV] RESULTADO | modo=%s | tela=%d/%d | fase=%d\n",
-                game_mode == MODE_READING ? "INSTRUCOES" : "JOGO",
-                current_screen + 1, BTN_NUM_SCREENS, current_phase);
         } else if (event[ESQ]) {
-            int anterior = current_screen;
-            Serial.printf("[NAV] ESQUERDA | tela anterior=%d/%d\n", anterior + 1, BTN_NUM_SCREENS);
             reading_prev();
-            Serial.printf("[NAV] RESULTADO | tela=%d/%d (antes=%d/%d)\n",
-                current_screen + 1, BTN_NUM_SCREENS, anterior + 1, BTN_NUM_SCREENS);
         }
-        if (event[CLIQUE]) {
-            if (current_screen == 3 || current_screen == 4) {
-                alterar_cor_joystick();
-                Serial.printf("[SW] Acao OK: alternou estado visual | tela=%d/%d\n",
-                    current_screen + 1, BTN_NUM_SCREENS);
-            } else {
-                Serial.printf("[SW] Ignorado nesta tela: %d/%d\n", current_screen + 1, BTN_NUM_SCREENS);
-            }
+        if (event[CLIQUE] && (current_screen == 3 || current_screen == 4)) {
+            alterar_cor_joystick();
         }
-        if (event[CIMA] || event[BAIXO])
-            Serial.println("[NAV] CIMA/BAIXO ignorados nas instrucoes (navegacao = DIREITA/ESQUERDA)");
+        // CIMA e BAIXO sao ignorados nas telas de instrucoes.
         return;
     }
 
     if (current_phase > NUM_PHASES) {
-        if (event[DIR]) {
-            Serial.println("[FINAL] DIREITA: reiniciando o jogo");
-            reiniciar_para_bem_vindo();
-        }
+        if (event[DIR]) reiniciar_para_bem_vindo();
         return;
     }
 
-    if (event[CLIQUE]) {
-        Serial.printf("[JOGO] CLIQUE: alternando entrada %d | fase=%d\n",
-            selected_input + 1, current_phase);
-        toggle_input(selected_input);
-    }
-    // Mantem a prioridade original de Y (cima/baixo) antes de X (direita).
+    if (event[CLIQUE]) toggle_input(selected_input);
     if (event[BAIXO]) {
         cycle_selected_input(1);
-        Serial.printf("[JOGO] BAIXO: entrada selecionada=%d/%d | fase=%d\n",
-            selected_input + 1, num_inputs, current_phase);
     } else if (event[CIMA]) {
         cycle_selected_input(-1);
-        Serial.printf("[JOGO] CIMA: entrada selecionada=%d/%d | fase=%d\n",
-            selected_input + 1, num_inputs, current_phase);
     } else if (event[DIR]) {
-        Serial.printf("[JOGO] DIREITA: verificar resultado da fase %d\n", current_phase);
         check_victory();
     }
-    if (event[ESQ])
-        Serial.println("[JOGO] ESQUERDA: sem acao associada (como no controle original)");
+    // ESQUERDA permanece sem acao no modo jogo.
 }
 
 // ── Setup e Loop ──────────────────────────────────────────────────────────────
@@ -746,17 +696,13 @@ void setup_buttons() {
     pinMode(BTN_DIREITA, INPUT_PULLUP);
     pinMode(BTN_ESQUERDA, INPUT_PULLUP);
     pinMode(BTN_CLIQUE, INPUT_PULLUP);
-    // 34 e 35 NAO oferecem INPUT_PULLUP no ESP32 classico.
+    // GPIO34 e GPIO35: pull-up externo de 10 kOhm para 3V3.
     pinMode(BTN_CIMA, INPUT);
     pinMode(BTN_BAIXO, INPUT);
     for (int i = 0; i < BTN_TOTAL; i++) {
         button_stable[i] = button_last_raw[i] = (digitalRead(button_pins[i]) == LOW);
         button_change_at[i] = millis();
-        Serial.printf("[BOOT BOTAO] %-8s GPIO=%u | inicial=%s\n",
-            button_names[i], button_pins[i],
-            button_stable[i] ? "PRESSIONADO (verifique ligacao)" : "SOLTO");
     }
-    Serial.println("[BOOT] Botoes ativos: 32/33/21 pull-up interno; 34/35 pull-up externo 10k ao 3V3; todos fecham no GND.");
 }
 
 void atualizar_rgb() {
@@ -819,8 +765,7 @@ void atualizar_fita_rainbow() {
 }
 
 void setup() {
-    Serial.begin(115200);
-    Serial.println("\n[BOOT] Iniciando Caminho dos Bits - debug cinco botoes");
+    // Serial.begin() NAO deve ser chamado: UART0 (GPIO 3/1) pertence ao DFPlayer.
     delay(500); // dá tempo do monitor serial conectar
 
     setup_buttons();
@@ -832,19 +777,16 @@ void setup() {
     fita_LED.show();
 
 
-    dfplayer_init();
-
+    // Primeiro inicializa e desenha o painel, INDEPENDENTE do MP3.
     load_phase(current_phase);
-    
-    playGameMusic(GameTrack::MENU, true);
-
     propagate();
-
     inicializar_display();
-    
     iniciarCoresFase();
     reading_show_current();
-    Serial.printf("[BOOT] Tela de instrucoes %d/%d pronta. Pressione DIREITA para avancar.\n", current_screen + 1, 5);
+
+    // So depois ativa a UART do DFPlayer. Nao aguarda ACK nem reset.
+    dfplayer_init();
+    playGameMusic(GameTrack::MENU, true);
 }
 
 void reiniciar_para_bem_vindo() {
@@ -865,17 +807,13 @@ void reiniciar_para_bem_vindo() {
 void loop() {
     unsigned long now = millis();
 
+    dfplayer_update(now);
+
     if (!victory_pending && !defeat_pending) {
         handle_buttons(now);
     }
 
-    // ── Polling de reloop de áudio (substitui EQ/busy pin) ───────────────
-    if (audio_looping && (now - last_audio_check >= AUDIO_POLL_MS)) {
-        last_audio_check = now;
-        if (!dfplayer_is_playing()) {
-            dfplayer_play(static_cast<uint8_t>(current_track));
-        }
-    }
+    // Sem polling de estado do DFPlayer: evita esperar resposta serial.
 
     if (now - last_led_update >= LED_UPDATE_MS) {
         last_led_update = now;

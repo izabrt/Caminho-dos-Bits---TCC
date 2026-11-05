@@ -4,8 +4,7 @@ bool estado_joystick_painel = false;
 
 void alterar_cor_joystick() {
     estado_joystick_painel = !estado_joystick_painel;
-    Serial.printf("[TELA] Botao CLIQUE: indicador=%s\n",
-                  estado_joystick_painel ? "LIGADO" : "DESLIGADO");
+    // UART0 reservada para o DFPlayer; nao escrever logs nela.
 }
 
 // Converte um índice de 0 a PERIMETER-1 em coordenadas (x, y) na borda

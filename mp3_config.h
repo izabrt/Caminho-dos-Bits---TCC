@@ -13,3 +13,6 @@ void dfplayer_play(uint8_t track);
 void dfplayer_stop();
 void dfplayer_setVolume(uint8_t vol); // 0–30
 void dfplayer_play_advert(uint8_t track);
+// Reproduz e configura repeticao sem esperar resposta do modulo.
+void dfplayer_play_track(uint8_t track, bool loop);
+void dfplayer_update(unsigned long now);

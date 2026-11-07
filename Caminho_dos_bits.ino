@@ -76,10 +76,10 @@ typedef enum {
 // Enum semântico para as faixas — evita números mágicos espalhados
 enum class GameTrack : uint8_t {
   MENU         = 1,
-  GAMEPLAY     = 2,
-  TUTORIAL_AND = 3,
-  TUTORIAL_OR  = 4,
-  TUTORIAL_NOT = 5,
+  TUTORIAL_AND = 2,
+  TUTORIAL_OR  = 3,
+  TUTORIAL_NOT = 4,
+  GAMEPLAY     = 5,
 };
 
 // Estado de áudio — controle de loop sem blocking
@@ -98,7 +98,7 @@ void playGameMusic(GameTrack track, bool loop = false) {
 
 void onGameStart() {
     // Quando sai do modo de leitura e entra no jogo (Fase 1)
-    playGameMusic(GameTrack::TUTORIAL_AND, false);
+    playGameMusic(GameTrack::TUTORIAL_AND, true);
 }
 
 // void onGameOver() {
@@ -497,16 +497,16 @@ void load_phase(int phase) {
         case 1:
             init_fase_tutorial_and();
             if (game_mode == MODE_PLAYING) {
-                playGameMusic(GameTrack::TUTORIAL_AND, false);
+                playGameMusic(GameTrack::TUTORIAL_AND, true);
             }
             break;
         case 2:
             init_fase_tutorial_or();
-            playGameMusic(GameTrack::TUTORIAL_OR, false); // toca uma vez
+            playGameMusic(GameTrack::TUTORIAL_OR, true); // repete a faixa
             break;
         case 3:
             init_fase_tutorial_not();
-            playGameMusic(GameTrack::TUTORIAL_NOT, false);
+            playGameMusic(GameTrack::TUTORIAL_NOT, true);
             break;
         case 4:
             init_fase_1();

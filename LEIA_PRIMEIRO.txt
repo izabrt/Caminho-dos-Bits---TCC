@@ -1,0 +1,17 @@
+CAMINHO DOS BITS - REVISAO DE BOOT
+
+Este pacote preserva a versao anterior do mp3_config.ino (audio_revisado),
+mas com os valores de GameTrack corrigidos no arquivo principal:
+MENU=1 AND=2 OR=3 NOT=4 GAMEPLAY=5.
+
+ANTES DE TESTAR:
+1. Desligue a placa e DESCONECTE TEMPORARIAMENTE o botao do GPIO0.
+2. Ligue e veja se a matriz acende. GPIO0 em LOW no reset entra no bootloader.
+3. O pino GPIO0 continua configurado para clique no codigo. Nao pressione
+   o botao enquanto liga/reinicia a placa.
+4. Se ainda nao acender, teste com o fio TX do ESP32 GPIO1 para DFPlayer
+   RX desconectado, desligando a placa antes de alterar conexoes.
+5. Display.ino ainda contem while(true) caso display->begin() falhe.
+   Esse comportamento ja existia na versao anterior, nao e causado pelo enum.
+
+NAO foi realizada compilacao nem teste em hardware.

@@ -1,0 +1,4 @@
+Volume fixo configurado como 10/30 em mp3_config.ino (VOLUME_FIXO).
+Mantem as 5 faixas em loop e botoes/painel inalterados.
+Se o volume continuar subindo durante a mesma faixa, verifique normalizacao dos arquivos MP3, alimentacao de 5V e comportamento do modulo.
+Nao compilado/testado na placa fisica.

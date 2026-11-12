@@ -9,7 +9,7 @@ namespace {
   constexpr uint8_t TAM_FILA = 16;
   constexpr unsigned long INTERVALO_COMANDOS_MS = 300;
   constexpr unsigned long TEMPO_CARTAO_MS = 2000;
-  constexpr uint8_t VOLUME_FIXO = 10; // 0 a 30, altere aqui
+  constexpr uint8_t VOLUME_FIXO = 20; // 0 a 30, altere aqui
   ComandoMP3 fila[TAM_FILA];
   uint8_t inicio = 0, quantidade = 0;
   bool uart_iniciada = false;
@@ -85,9 +85,9 @@ void dfplayer_setVolume(uint8_t vol) {
 }
 
 void dfplayer_play_advert(uint8_t track) {
-  // Reproduz /ADVERT/000N.mp3, retomando musica apos o efeito
-  adicionar(0x13, track);
-  adicionar(0x06, VOLUME_FIXO); // Mantem o volume apos o efeito
+    // Reproduz o efeito sonoro e permite que o DFPlayer
+    // retome automaticamente a música interrompida.
+    adicionar(0x13, track);
 }
 
 bool dfplayer_is_playing() {

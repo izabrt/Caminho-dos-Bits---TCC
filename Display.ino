@@ -26,7 +26,7 @@ static uint16_t COR_NEUTRA  = 0;
 
 // ── Variáveis externas (definidas em Caminho_dos_bits.ino) ────────────────────
 extern int vidas;
-extern int movimentos;
+extern int pontos;
 extern int current_phase;
 extern const int NUM_PHASES;
 extern void onGameStart();
@@ -90,14 +90,14 @@ FaseFn fase_screens[] = {
     desenharFaseTutorialNOT,
     desenharFase1,
     desenharFase2,
-    desenharFase3,
+    // desenharFase3,
     desenharFase4,
-    desenharFase5,
-    desenharFase6,
+    // desenharFase5,
+    // desenharFase6,
     desenharFase7,
-    desenharFase8,
-    desenharFase9,
-    desenharFase10
+    // desenharFase8,
+    // desenharFase9,
+    // desenharFase10
 };
 
 typedef void (*ScreenFn)();

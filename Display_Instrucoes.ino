@@ -153,27 +153,31 @@ void bem_vindo() {
 void instrucoes_eixo_x() {
     display->clearScreen();
     drawMatrixBackground();
-    uint16_t branco = display->color565(255, 255, 255);
-    uint16_t azul = display->color565(0, 100, 240);
-    uint16_t verde = display->color565(0, 210, 70);
+
+    uint16_t branco  = display->color565(255, 255, 255);
+    uint16_t verde   = display->color565(0, 210, 70);
+    uint16_t amarelo = display->color565(255, 210, 0);
 
     display->setFont(&TomThumb);
     display->setTextSize(1);
     display->setTextWrap(false);
     display->setTextColor(branco);
-    display->fillRect(4, 2, 56, 8, 0);
-    display->setCursor(8, 8);
-    display->print("NAVEGACAO");
 
-    // Dois botoes fisicos que substituem o eixo horizontal do joystick.
-    display->fillRoundRect(8, 12, 18, 11, 2, azul);
-    display->fillRoundRect(38, 12, 18, 11, 2, verde);
-    display->setTextColor(branco);
-    display->setCursor(13, 19);
-    display->print("<");
-    display->setCursor(44, 19);
-    display->print(">");
+    // Titulo centralizado conforme a largura real dos glifos TomThumb.
+    const char* titulo = "CLIQUE PARA";
+    int16_t x1, y1;
+    uint16_t largura, altura;
+    display->getTextBounds(titulo, 0, 8, &x1, &y1, &largura, &altura);
+    display->fillRect(3, 1, 58, 9, 0);
+    display->setCursor((PANEL_WIDTH - largura) / 2 - x1, 8);
+    display->print(titulo);
+
+    // Botoes sem setas: VOLTAR verde e SEGUIR amarelo.
+    display->fillRoundRect(8, 12, 18, 11, 2, verde);
+    display->fillRoundRect(38, 12, 18, 11, 2, amarelo);
+
     display->fillRect(1, 24, 62, 8, 0);
+    display->setTextColor(branco);
     display->setCursor(4, 30);
     display->print("VOLTAR");
     display->setCursor(39, 30);
@@ -186,28 +190,36 @@ void instrucoes_eixo_x() {
 void instrucoes_eixo_y() {
     display->clearScreen();
     drawMatrixBackground();
-    uint16_t branco = display->color565(255, 255, 255);
-    uint16_t azul = display->color565(0, 100, 240);
+
+    uint16_t branco   = display->color565(255, 255, 255);
+    uint16_t vermelho = display->color565(230, 35, 35);
+    uint16_t azul     = display->color565(0, 100, 240);
 
     display->setFont(&TomThumb);
     display->setTextSize(1);
     display->setTextWrap(false);
-    display->fillRect(3, 1, 58, 9, 0);
     display->setTextColor(branco);
-    display->setCursor(12, 7);
-    display->print("ESCOLHER");
-    display->fillRect(3, 10, 58, 9, 0);
-    display->setCursor(12, 16);
-    display->print("ENTRADAS");
 
-    // Desenho dos botoes CIMA e BAIXO.
-    display->fillRoundRect(15, 20, 14, 11, 2, azul);
-    display->fillRoundRect(35, 20, 14, 11, 2, azul);
+    // Mesmo titulo e centralizacao da segunda tela.
+    const char* titulo = "CLIQUE PARA";
+    int16_t x1, y1;
+    uint16_t largura, altura;
+    display->getTextBounds(titulo, 0, 8, &x1, &y1, &largura, &altura);
+    display->fillRect(3, 1, 58, 9, 0);
+    display->setCursor((PANEL_WIDTH - largura) / 2 - x1, 8);
+    display->print(titulo);
+
+    // Mesmas posicoes e dimensoes dos botoes VOLTAR/SEGUIR da tela 2.
+    // Nenhuma seta desenhada dentro dos botoes.
+    display->fillRoundRect(8, 12, 18, 11, 2, vermelho);  // SUBIR
+    display->fillRoundRect(38, 12, 18, 11, 2, azul);     // DESCER
+
+    display->fillRect(1, 24, 62, 8, 0);
     display->setTextColor(branco);
-    display->setCursor(19, 28);
-    display->print("^");
-    display->setCursor(39, 28);
-    display->print("v");
+    display->setCursor(7, 30);
+    display->print("SUBIR");
+    display->setCursor(38, 30);
+    display->print("DESCER");
     display->setFont(NULL);
 }
 
@@ -225,17 +237,27 @@ void instrucoes_botao_sw() {
     display->setTextSize(1);
     display->setTextWrap(false);
     display->setTextColor(branco);
-    display->fillRect(4, 1, 56, 8, 0);
-    display->setCursor(12, 7);
-    display->print("BOTAO CLIQUE");
+    // Titulo centralizado de acordo com a largura real da fonte TomThumb.
+    const char* titulo = "APERTE O BRANCO";
+    int16_t tituloX, tituloY;
+    uint16_t tituloLargura, tituloAltura;
+    display->getTextBounds(titulo, 0, 7, &tituloX, &tituloY, &tituloLargura, &tituloAltura);
+    display->fillRect(0, 0, PANEL_WIDTH, 9, 0);
+    display->setCursor((PANEL_WIDTH - tituloLargura) / 2 - tituloX, 7);
+    display->print(titulo);
 
     // Exibe um botao digital e o estado visual alternado a cada clique.
     display->fillRect(16, 10, 32, 14, 0);
     display->fillRoundRect(24, 11, 16, 12, 3, cor);
     display->drawRoundRect(23, 10, 18, 14, 3, branco);
-    display->fillRect(7, 25, 50, 7, 0);
-    display->setCursor(9, 30);
-    display->print(estado_joystick_painel ? "LIGADO" : "DESLIGADO");
+    // Centraliza os dois estados sem deslocamento ao pressionar o botao.
+    const char* estado = estado_joystick_painel ? "LIGADO" : "DESLIGADO";
+    int16_t estadoX, estadoY;
+    uint16_t estadoLargura, estadoAltura;
+    display->getTextBounds(estado, 0, 30, &estadoX, &estadoY, &estadoLargura, &estadoAltura);
+    display->fillRect(0, 24, PANEL_WIDTH, 8, 0);
+    display->setCursor((PANEL_WIDTH - estadoLargura) / 2 - estadoX, 30);
+    display->print(estado);
     display->setFont(NULL);
 }
 
@@ -322,13 +344,13 @@ void cena_final_jogo() {
     const int LINE_SPACING = 2;
 
     // Quebra do texto para respeitar a largura máxima de 64px
-    const char* linha1 = "PARABENS";
-    const char* linha2 = "VOCE CHEGOU";
-    const char* linha3 = "AO FINAL";
+    const char* linha1 = (vidas <= 0) ? "FIM DE JOGO" : "PARABENS";
+    const char* linha2 = (vidas <= 0) ? "VOCE PERDEU" : "VOCE CHEGOU";
+    const char* linha3 = (vidas <= 0) ? "AS 3 VIDAS" : "AO FINAL";
     
     // Formata a string dinâmica com a variável de movimentos externa
-    char linha4[15];
-    sprintf(linha4, "MOV: %d", movimentos);
+    char linha4[20];
+    snprintf(linha4, sizeof(linha4), "PONTOS: %d", pontos);
 
     const char* linhas[] = { linha1, linha2, linha3, linha4 };
     const int num_linhas = 4;

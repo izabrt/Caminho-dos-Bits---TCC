@@ -1,4 +1,4 @@
- #include <Adafruit_NeoPixel.h>
+#include <Adafruit_NeoPixel.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_GrayOLED.h>
 #include <Adafruit_SPITFT.h>
@@ -133,7 +133,7 @@ bool button_last_raw[BTN_TOTAL] = {false};
 unsigned long button_change_at[BTN_TOTAL] = {0};
 
 static GameMode prev_game_mode = MODE_READING;
-const int NUM_PHASES = 13;
+const int NUM_PHASES = 7; //LEMBRAR DE AUMENTAR PARA 13 FASES
 static unsigned long result_timer_start = 0;
 
 bool display_dirty = true;  // true = precisa redesenhar
@@ -165,7 +165,7 @@ int  selected_input = 0;
 bool phase_won      = false; // true após S=1; BTN_CYCLE avança fase
 
 int vidas = 3;
-int movimentos = 0;
+int pontos = 0;
 
 unsigned long last_led_update = 0;
 #define LED_UPDATE_MS 50  // atualiza a fita a 20Hz, independente do display
@@ -178,14 +178,14 @@ const char* phase_formulas[NUM_PHASES] = {
     "~A (NOT)",            // Fase 3 (Tutorial)
     "(A~E)+(~AE)",         // Fase 4 (Antiga Fase 1)
     "(A~B)+(BF)",          // Fase 5
-    "(~AC)+(~A~E)",        // Fase 6
+    // "(~AC)+(~A~E)",        // Fase 6
     "(AB)+((D+E)~F)",      // Fase 7
-    "((~AB)(~C~D))(EF)",   // Fase 8
-    "(((~AB)((C+D)~(CD)))E)~F", // Fase 9
+    // "((~AB)(~C~D))(EF)",   // Fase 8
+    // "(((~AB)((C+D)~(CD)))E)~F", // Fase 9
     "(~(~AB))(~CD)(~EF)",  // Fase 10
-    "((AB)(~(CD)))(E+F)",  // Fase 11
-    "(~A+(BC))(~A+(F(DE)))",// Fase 12
-    "(((A~B)C)+(~C(~AB)))+((DE)F)" // Fase 13
+    // "((AB)(~(CD)))(E+F)",  // Fase 11
+    // "(~A+(BC))(~A+(F(DE)))",// Fase 12
+    // "(((A~B)C)+(~C(~AB)))+((DE)F)" // Fase 13
 };
 
 // ── Debounce ──────────────────────────────────────────────────────────────────
@@ -513,14 +513,14 @@ void load_phase(int phase) {
             playGameMusic(GameTrack::GAMEPLAY, true);     // GAMEPLAY em loop a partir daqui
             break;
         case 5:  init_fase_2();  break;
-        case 6:  init_fase_3();  break;
-        case 7:  init_fase_4();  break;
-        case 8:  init_fase_5();  break;
-        case 9:  init_fase_6();  break;
-        case 10: init_fase_7();  break;
-        case 11: init_fase_8();  break;
-        case 12: init_fase_9();  break;
-        case 13: init_fase_10(); break;
+        // case 6:  init_fase_3();  break;
+        case 6:  init_fase_4();  break;
+        // case 8:  init_fase_5();  break;
+        // case 9:  init_fase_6();  break;
+        case 7: init_fase_7();  break;
+        // case 11: init_fase_8();  break;
+        // case 12: init_fase_9();  break;
+        // case 13: init_fase_10(); break;
     }
 
     atualizar_rgb();
@@ -569,7 +569,6 @@ void propagate() {
 void toggle_input(int input_index) {
     int node_id = input_ids[input_index];
     values[node_id] = !values[node_id];
-    movimentos++;
     
     exibir_resultado = false; // <-- Esconde as cores ao fazer um novo movimento
     
@@ -604,6 +603,7 @@ void check_victory() {
     if (values[output_id]) {
         phase_won            = true;
         victory_pending      = true;
+        pontos += 10;
         
         // Dispara a interrupção de hardware para o som de ACERTO (ADVERT/0002.mp3)
         // A música GAMEPLAY pausa sozinha e retorna automaticamente ao fim do efeito.
@@ -719,35 +719,88 @@ void atualizar_rgb() {
     }
 }
 
+// Retorna a posição física do LED correspondente a cada entrada lógica
+int obter_indice_led(int indice_entrada) {
+
+    switch (current_phase) {
+
+        case 4: // Primeira fase real: LEDs 0 e 5
+            if (indice_entrada == 0) return 0;
+            if (indice_entrada == 1) return 5;
+            return -1;
+
+        case 5: // Segunda fase real: LEDs 0, 2 e 4
+            if (indice_entrada == 0) return 0;
+            if (indice_entrada == 1) return 2;
+            if (indice_entrada == 2) return 4;
+            return -1;
+
+        case 6: // Terceira fase real: mantém a sequência
+            return indice_entrada;
+
+        case 7: // Quarta fase real: todos, exceto o LED 4
+            if (indice_entrada == 4) return -1;
+            return indice_entrada;
+
+        default:
+            // Tutoriais e fases sem mapeamento específico
+            return indice_entrada;
+    }
+}
+
+
 // Sincroniza a fita de LEDs com o estado lógico e a interface do usuário
 void atualizar_fita_led() {
-    fita_LED.clear(); // Apaga o buffer anterior
-    
-    // Iteramos apenas até o número de entradas ativas na fase atual
+    fita_LED.clear();
+
+    // Percorre as entradas lógicas existentes na fase atual
     for (int i = 0; i < num_inputs; i++) {
+
+        // Descobre qual LED físico representa esta entrada
+        int led_index = obter_indice_led(i);
+
+        // Ignora posições inválidas ou fora dos limites da fita
+        if (led_index < 0 || led_index >= NUMERO_LEDS) {
+            continue;
+        }
+
         int node_id = input_ids[i];
-        
+
         if (i == selected_input) {
-            // A entrada sob o cursor pisca na cor correspondente ao nível lógico real
+
+            // Entrada selecionada: pisca conforme o estado lógico
             if (blink_state) {
                 if (values[node_id]) {
-                    fita_LED.setPixelColor(i, fita_LED.Color(0, 255, 0));   // Verde Vivo (HIGH)
+                    fita_LED.setPixelColor(
+                        led_index, fita_LED.Color(0, 255, 0)
+                    );
                 } else {
-                    fita_LED.setPixelColor(i, fita_LED.Color(255, 0, 0));   // Vermelho Vivo (LOW)
+                    fita_LED.setPixelColor(
+                        led_index, fita_LED.Color(255, 0, 0)
+                    );
                 }
             } else {
-                fita_LED.setPixelColor(i, fita_LED.Color(0, 0, 0));         // Apagado no ciclo de oscilação
+                fita_LED.setPixelColor(
+                    led_index, fita_LED.Color(0, 0, 0)
+                );
             }
+
         } else {
-            // As outras entradas mantêm a sinalização em modo tênue (planta de monitoramento)
+
+            // Demais entradas: intensidade reduzida
             if (values[node_id]) {
-                fita_LED.setPixelColor(i, fita_LED.Color(0, 30, 0));        // Estado HIGH tênue
+                fita_LED.setPixelColor(
+                    led_index, fita_LED.Color(0, 30, 0)
+                );
             } else {
-                fita_LED.setPixelColor(i, fita_LED.Color(30, 0, 0));        // Estado LOW tênue
+                fita_LED.setPixelColor(
+                    led_index, fita_LED.Color(30, 0, 0)
+                );
             }
         }
     }
-    fita_LED.show(); // Dispara o sinal via periférico RMT do ESP32
+
+    fita_LED.show();
 }
 
 void atualizar_fita_rainbow() {
@@ -791,7 +844,7 @@ void setup() {
 
 void reiniciar_para_bem_vindo() {
     vidas          = 3;
-    movimentos     = 0;
+    pontos         = 0;
     current_phase  = 1;
     game_mode      = MODE_READING;
     current_screen = 0;
@@ -870,14 +923,20 @@ void loop() {
         advance_phase();
     }
 
-    // Timer de derrota: reseta ou volta fase após 1.5s sem bloquear    
+    // Timer de derrota: aguarda 1.5s antes de continuar
     if (defeat_pending && (millis() - result_timer_start >= 1500)) {
         defeat_pending = false;
-        exibir_resultado = false; // <-- RESET: Retorna o display para as cores neutras
-        display_dirty = true;     // <-- FORÇA REDESENHO: Avisa o renderizador da mudança
-        
+        exibir_resultado = false;
+        display_dirty = true;
+
         if (vidas <= 0) {
-            reiniciar_para_bem_vindo();
+            // Entra na cena final do jogo
+            current_phase = NUM_PHASES + 1;
+
+            // Desativa as entradas e apaga a fita de LEDs
+            num_inputs = 0;
+            fita_LED.clear();
+            fita_LED.show();
         }
     }
 }

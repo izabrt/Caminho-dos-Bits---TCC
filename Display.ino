@@ -26,7 +26,7 @@ static uint16_t COR_NEUTRA  = 0;
 
 // ── Variáveis externas (definidas em Caminho_dos_bits.ino) ────────────────────
 extern int vidas;
-extern int movimentos;
+extern int pontos;
 extern int current_phase;
 extern const int NUM_PHASES;
 extern void onGameStart();

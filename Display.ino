@@ -90,14 +90,14 @@ FaseFn fase_screens[] = {
     desenharFaseTutorialNOT,
     desenharFase1,
     desenharFase2,
-    desenharFase3,
+    // desenharFase3,
     desenharFase4,
-    desenharFase5,
-    desenharFase6,
+    // desenharFase5,
+    // desenharFase6,
     desenharFase7,
-    desenharFase8,
-    desenharFase9,
-    desenharFase10
+    // desenharFase8,
+    // desenharFase9,
+    // desenharFase10
 };
 
 typedef void (*ScreenFn)();

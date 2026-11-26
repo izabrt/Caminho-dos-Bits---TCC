@@ -23,7 +23,7 @@ extern uint16_t hueToRGB565(int hue);
 // logic_gate_game_v6.ino
 // 10 fases de portas lógicas — ESP32
 // Versao: cinco botoes + audio via UART0 dedicada (GPIO 3 RX0 / GPIO 1 TX0)
-//
+
 // Hardware:
 //   Cinco botoes digitais: DIREITA, ESQUERDA, CIMA, BAIXO, CLIQUE
 //   Consulte a tabela de pinos abaixo. Todos os contatos vao ao GND.
@@ -41,8 +41,6 @@ extern uint16_t hueToRGB565(int hue);
 #define BTN_DEBOUNCE_MS 35
 #define BTN_NUM_SCREENS 5  // Quantidade de telas do modo de instrucoes
 
-// ── Dimensões máximas ─────────────────────────────────────────────────────────
-
 // Fase 10 tem 18 nós — MAX_N=20 dá margem para novas fases
 #define MAX_N      20
 #define MAX_INPUTS  6
@@ -51,12 +49,13 @@ extern uint16_t hueToRGB565(int hue);
 #define PERIMETER       188      // número de pixels na borda externa (2*(64+32)-4)
 #define SNAKE_LENGTH    16          // comprimento da cobrinha (8 pixels)
 #define BORDER_SPEED_MS 60       // intervalo entre cada movimento da cobrinha (ms)
-
 #define RGB_R 22
 #define RGB_G 2
-
 #define NUMERO_LEDS 6
 #define PIN_DATA_LEDS 18
+#define DEBOUNCE_MS 50
+#define LED_UPDATE_MS 50  // atualiza a fita a 20Hz, independente do display
+#define AUDIO_POLL_MS 500  // intervalo de polling para reloop (ms)
 // Objeto de controle da fita de LEDs
 Adafruit_NeoPixel fita_LED(NUMERO_LEDS, PIN_DATA_LEDS);
 
@@ -86,7 +85,6 @@ enum class GameTrack : uint8_t {
 static GameTrack current_track   = GameTrack::MENU;
 static bool      audio_looping   = false;
 static unsigned long last_audio_check = 0;
-#define AUDIO_POLL_MS 500  // intervalo de polling para reloop (ms)
 
 void playGameMusic(GameTrack track, bool loop = false) {
     current_track  = track;
@@ -168,7 +166,6 @@ int vidas = 3;
 int pontos = 0;
 
 unsigned long last_led_update = 0;
-#define LED_UPDATE_MS 50  // atualiza a fita a 20Hz, independente do display
 
 // ── Fórmulas para exibição ────────────────────────────────────────────────────
 
@@ -190,7 +187,6 @@ const char* phase_formulas[NUM_PHASES] = {
 
 // ── Debounce ──────────────────────────────────────────────────────────────────
 
-#define DEBOUNCE_MS 50
 unsigned long last_cycle_press  = 0;
 unsigned long last_toggle_press = 0;
 bool prev_cycle  = HIGH;

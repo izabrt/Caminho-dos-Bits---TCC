@@ -350,7 +350,7 @@ void cena_final_jogo() {
     
     // Formata a string dinâmica com a variável de movimentos externa
     char linha4[20];
-    snprintf(linha4, sizeof(linha4), "PONTOS: %d", pontos);
+    snprintf(linha4, sizeof(linha4), "PONTOS: %d|100", pontos);
 
     const char* linhas[] = { linha1, linha2, linha3, linha4 };
     const int num_linhas = 4;

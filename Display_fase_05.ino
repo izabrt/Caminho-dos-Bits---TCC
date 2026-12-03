@@ -26,8 +26,8 @@ void desenharFase5() {
 
     // ── 1. Planejamento Espacial Relativo (Âncoras) ────────────────────────
     int rowA = 3;  int rowB = 8;
-    int rowC = 13; int rowD = 18;
-    int rowE = 23; int rowF = 28;
+    int rowC = 13; int rowD = 19;
+    int rowE = 23; int rowF = 29;
 
     int colNOT = 7;
     int colL1  = 19; 
@@ -42,9 +42,9 @@ void desenharFase5() {
 
     // Linhas operacionais das portas calculadas por interpolação
     int rowAND1 = rowA + 1; // 4
-    int rowAND2 = rowC + 1; // 14
-    int rowAND3 = rowE + 1; // 24
-    int rowAND4 = rowB;     // 8
+    int rowAND2 = rowC; // 14
+    int rowAND3 = rowE; // 24
+    int rowAND4 = rowB - 1;     // 8
     int rowAND5 = rowAND4 + ((rowAND3 - rowAND4) / 2); // 16
 
     // ── Condições aplicadas no Roteamento Inicial ────────────────────────────

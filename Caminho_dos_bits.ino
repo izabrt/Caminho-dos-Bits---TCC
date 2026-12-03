@@ -32,7 +32,7 @@ extern uint16_t hueToRGB565(int hue);
 
 // ── Cinco botoes digitais (todos acionam ao conectar ao GND) ────────────────
 // UART0 reservada ao DFPlayer: sem Monitor Serial USB durante a execucao.
-// GPIO 32, 33 e 21: pull-up INTERNO.
+// GPIO 32, 33 e 0: pull-up INTERNO.
 // GPIO 34 e 35: SOMENTE ENTRADA, sem pull-up interno; requerem resistor
 // EXTERNO de 10 kOhms entre o GPIO e o 3V3 (nao usar 5V).
 // Mapa usado neste código. Direita usa GPIO32, esquerda GPIO33, cima GPIO34, baixo GPIO35 e clique GPIO0.
